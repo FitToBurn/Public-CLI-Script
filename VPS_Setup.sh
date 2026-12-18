@@ -117,7 +117,6 @@ EOL
     # downloader
     # ddns
     # V2Fly
-    # HatH
     if [ "$portainer" != "NULL" ];then
         # Portainer
         docker pull portainer/portainer-ce:latest
@@ -184,27 +183,6 @@ http {
         }
     }
 EOF
-
-    if [ "$openai" != "NULL" ];then
-    head -c -1 << EOF | cat >> /etc/nginx/nginx.conf
-    server {
-        listen $openai_port ssl http2;
-        server_name  _;
-        gzip on;
-        ssl_certificate /usr/src/cert/fullchain.cer;
-        ssl_certificate_key /usr/src/cert/private.key;
-
-        location /$openai_pass/ {
-            proxy_pass https://api.openai.com/;
-            proxy_ssl_server_name on;
-	        proxy_set_header Host api.openai.com;
-	        chunked_transfer_encoding off;
-	        proxy_buffering off;
-	        proxy_cache off;
-        }
-    } 
-EOF
-    fi
 
     if [ "$mode" == "MS" ];then
     head -c -1 << EOF | cat >> /etc/nginx/nginx.conf
@@ -304,53 +282,98 @@ EOF
         docker volume create v2fly_config
         cat > /var/lib/docker/volumes/v2fly_config/config.json << EOF
 {
-  "log": {
-    "loglevel": "warning"
-  },
-  "inbounds": [
-EOF
-        if [ "$trojan_protocol" == "1" ];then
-        head -c -1 << EOF | cat >> /var/lib/docker/volumes/v2fly_config/config.json
-    {
-      "listen": "0.0.0.0",
-      "port": 443, 
-      "protocol": "trojan",
-      "settings": {
-        "clients":[{"password": "$v2fly_passwd"}],
-        "fallbacks": [{"dest": 80}]
-      },
-      "streamSettings": {
-        "network": "tcp",
-        "security": "tls",
-        "tlsSettings": {
-          "alpn": ["http/1.1"],
-          "certificates": [{
-            "certificateFile": "/cert/fullchain.cer",
-            "keyFile": "/cert/private.key"
-          }]
-        }
-      }
+    "log": {
+        "loglevel": "warning"
     },
+    "inbounds": [
 EOF
-        fi
-        cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
 
-    {
-      "listen": "0.0.0.0",
-      "port": $ss_port, 
-      "protocol": "shadowsocks",
-      "settings":{
-          "method": "chacha20-ietf-poly1305",
-          "ota": false, 
-          "password": "$v2fly_passwd"
-      }
-    }
+        IFS=';' read -ra rows <<< "$v2fly"
+
+        for i in "${!rows[@]}"; do
+            IFS=',' read -ra cols <<< "${rows[$i]}"
+
+            protocol=${cols[0]}
+            port=${cols[1]}
+            password=${cols[2]}
+
+            if [ "$i" -lt "$((${#rows[@]} - 1))" ]; then
+                suffix=","
+            else
+                suffix=""
+            fi
+            if [ "$protocol" == "trojan" ]; then
+                cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
+        {
+            "listen": "0.0.0.0",
+            "port": $port, 
+            "protocol": "trojan",
+            "settings": {
+                "clients":[{"password": "$password"}],
+                "fallbacks": [{"dest": 80}]
+            },
+            "streamSettings": {
+                "network": "tcp",
+                "security": "tls",
+                "tlsSettings": {
+                    "alpn": ["http/1.1"],
+                    "certificates": [{
+                        "certificateFile": "/cert/fullchain.cer",
+                        "keyFile": "/cert/private.key"
+                    }]
+                }
+            }
+        }$suffix
+EOF
+
+            elif [ "$protocol" == "ss" ]; then
+                cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
+        {
+            "listen": "0.0.0.0",
+            "port": $port, 
+            "protocol": "shadowsocks",
+            "settings":{
+                "method": "chacha20-ietf-poly1305",
+                "ota": false, 
+                "password": "$password"
+            }
+        }$suffix
+EOF
+
+            elif [ "$protocol" == "hy2" ]; then
+                cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
+        {
+            "port": $port,
+            "listen": "0.0.0.0",
+            "protocol": "hysteria2",
+            "streamSettings": {
+                "network": "hysteria2",
+                "security": "tls",
+                "tlsSettings": {
+                    "alpn": ["h3"],
+                    "certificates": [{
+                        "certificateFile": "/cert/fullchain.cer",
+                        "keyFile": "/cert/private.key"
+                    }]
+                },
+                "hy2Settings": {
+                    "password": "$password"
+                }
+            }
+        }$suffix
+EOF
+
+            fi
+        done
+
+        cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
   ],
   "outbounds": [{ 
     "protocol": "freedom"
   }]
 }
 EOF
+
         docker run -d \
         --network=host \
         --name=v2fly \
@@ -359,22 +382,6 @@ EOF
         -v /usr/src/cert:/cert \
         v2fly/v2fly-core \
         run -c /etc/v2ray/config.json
-    fi
-    
-    if [ "$hath" != "NULL" ];then
-    
-        #HatH
-        docker pull ghcr.io/disappear9/hentaiathome:latest
-        docker run -d \
-        --name=HatH \
-        --restart=always \
-        -p $hath_port:$hath_port \
-        -v /usr/HatH:/hath/data \
-        -v /usr/HatH_download:/hath/download \
-        -e HatH_KEY="$hath_id_key" \
-        -e HatH_ARGS="--cache-dir=/hath/data/cache --data-dir=/hath/data/data --download-dir=/hath/download --log-dir=/hath/data/log --temp-dir=/hath/data/temp --disable_logging" \
-        ghcr.io/disappear9/hentaiathome:latest
-
     fi
 
 }
@@ -543,22 +550,11 @@ ssh_port="NULL"
 admin_username="NULL"
 admin_passwd="NULL"
 
-hath="NULL"
-hath_port="NULL"
-hath_id_key="NULL"
-
 v2fly="NULL"
-ss_port="NULL"
-v2fly_passwd="NULL"
-trojan_protocol="NULL"
 
 ports="NULL"
 subconverter_port="NULL"
 downloader_port="NULL"
-
-openai="NULL"
-openai_port="NULL"
-openai_pass="NULL"
 
 portainer="NULL"
 portainer_port="NULL"
@@ -567,7 +563,7 @@ portainer_passwd="NULL"
 ddns="NULL"
 
 if [ $# -ne 0 ];then
-    TEMP=`getopt -o "" -l mode:,domain:,ssh:,ports:,v2fly:,hath:,portainer:,openai:,nodes:,keypair:,rules:,airport:,ddns:, -- "$@"`
+    TEMP=`getopt -o "" -l mode:,domain:,ssh:,ports:,v2fly:,portainer:,nodes:,keypair:,rules:,airport:,ddns:, -- "$@"`
     eval set -- $TEMP
     while true ; do
             case "$1" in
@@ -586,14 +582,8 @@ if [ $# -ne 0 ];then
                     --v2fly) 
                         v2fly=$2;
                         shift 2;;
-                    --hath) 
-                        hath=$2;
-                        shift 2;;
                     --portainer) 
                         portainer=$2;
-                        shift 2;;
-                    --openai) 
-                        openai=$2;
                         shift 2;;
                     --nodes) 
                         nodes=$2;
@@ -643,15 +633,6 @@ if [ "$mode" == "MS" ] || [ "$mode" == "NS" ];then
     admin_username=${arr[1]}
     admin_passwd=${arr[2]}
 
-    arr=(`echo $v2fly | tr ';' ' '`)
-    ss_port=${arr[0]}
-    v2fly_passwd=${arr[1]}
-    trojan_protocol=${arr[2]}
-
-    arr=(`echo $hath | tr ';' ' '`)
-    hath_port=${arr[0]}
-    hath_id_key=${arr[1]}
-
     arr=(`echo $portainer | tr ';' ' '`)
     portainer_port=${arr[0]}
     portainer_passwd=${arr[1]}
@@ -659,10 +640,6 @@ if [ "$mode" == "MS" ] || [ "$mode" == "NS" ];then
     arr=(`echo $ports | tr ';' ' '`)
     subconverter_port=${arr[0]}
     downloader_port=${arr[1]}
-
-    arr=(`echo $openai | tr ';' ' '`)
-    openai_port=${arr[0]}
-    openai_pass=${arr[1]}
 
     green "============================================================"
     if [ "$mode" == "MS" ];then
