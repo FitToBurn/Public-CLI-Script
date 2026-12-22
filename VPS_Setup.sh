@@ -1,7 +1,3 @@
-#Todo
-# V2FLY的协议没有更新hysteria2
-# 手动改了VPS节点服务器的V2Fly hysteria2的配置
-
 #!/bin/bash
 green(){
     echo -e "\033[32m\033[01m$1\033[0m"
@@ -275,15 +271,24 @@ EOF
         oznu/cloudflare-ddns
 
     fi
+    proxy_update
+}
 
+proxy_update(){
     if [ "$v2fly" != "NULL" ];then
         #V2fly
-        docker pull v2fly/v2fly-core:latest
+        docker pull ghcr.io/v2fly/v2ray:latest
         docker volume create v2fly_config
         cat > /var/lib/docker/volumes/v2fly_config/config.json << EOF
 {
     "log": {
-        "loglevel": "warning"
+        "access": {
+        "type": "None"
+        },
+        "error": {
+        "type": "Console",
+        "level": "Warning"
+        }
     },
     "inbounds": [
 EOF
@@ -342,9 +347,10 @@ EOF
             elif [ "$protocol" == "hy2" ]; then
                 cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
         {
-            "port": $port,
             "listen": "0.0.0.0",
+            "port": $port,
             "protocol": "hysteria2",
+            "settings": {},
             "streamSettings": {
                 "security": "tls",
                 "securitySettings": {
@@ -385,10 +391,9 @@ EOF
         --restart=always \
         -v /var/lib/docker/volumes/v2fly_config/config.json:/etc/v2ray/config.json \
         -v /usr/src/cert:/cert \
-        v2fly/v2fly-core \
-        run -c /etc/v2ray/config.json
+        ghcr.io/v2fly/v2ray:latest \
+        run -c /etc/v2ray/config.json -format jsonv5
     fi
-
 }
 
 ssh_update(){
@@ -748,6 +753,49 @@ elif [ "$mode" == "US" ];then
     docker restart downloader
     green "==================================================="
     yteal " " "Subscription info has been successfully Updated."
+    green "==================================================="
+    exit 0
+
+# #Update v2fly Proxy Image 
+elif [ "$mode" == "UPIMAGE" ];then
+    docker stop v2fly
+    docker rm v2fly
+    docker run -d \
+    --network=host \
+    --name=v2fly \
+    --restart=always \
+    -v /var/lib/docker/volumes/v2fly_config/config.json:/etc/v2ray/config.json \
+    -v /usr/src/cert:/cert \
+    ghcr.io/v2fly/v2ray:latest \
+    run -c /etc/v2ray/config.json -format jsonv5
+    green "==================================================="
+    yteal " " "V2FLY has been successfully Updated."
+    green "==================================================="
+    exit 0
+
+# #Update v2fly Proxy Image 
+elif [ "$mode" == "UPROXY" ];then
+    if [ "$v2fly" == "NULL" ];then
+        red "Invalid option.";
+        exit 1
+    fi
+    docker stop v2fly
+    docker rm v2fly
+    proxy_update
+    green "==================================================="
+    yteal " " "V2FLY has been successfully Updated."
+    green "==================================================="
+    exit 0
+
+# #Update Admin Account
+elif [ "$mode" == "UA" ];then
+    if [ "$admin_username" == "NULL" ] || [ "$admin_passwd" == "NULL" ] || [ "$ssh_port" == "NULL" ];then
+        red "Invalid option.";
+        exit 1
+    fi
+    ssh_update
+    green "==================================================="
+    yteal " " "Admin info has been successfully Updated."
     green "==================================================="
     exit 0
 fi
