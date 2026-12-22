@@ -114,21 +114,7 @@ EOL
     # ddns
     # V2Fly
     if [ "$portainer" != "NULL" ];then
-        # Portainer
-        docker pull portainer/portainer-ce:latest
-        docker volume create portainer_data
-        mkdir -p 741 /usr/config/portainer
-        echo -n $portainer_passwd > /usr/config/portainer/passwd
-
-        docker run -d \
-        -p $portainer_port:9443 -p 8000:8000 \
-        --name=portainer \
-        --restart=always \
-        -v /var/run/docker.sock:/var/run/docker.sock \
-        -v /var/lib/docker/volumes/portainer_data/:/data/ \
-        -v /usr/src/cert:/cert \
-        -v /usr/config/portainer/passwd:/tmp/portainer_password \
-        portainer/portainer-ce --sslcert /cert/fullchain.cer --sslkey /cert/private.key --admin-password-file /tmp/portainer_password
+        install_portainer
     fi
 
     cat > /etc/nginx/nginx.conf << EOF
@@ -272,6 +258,23 @@ EOF
 
     fi
     proxy_update
+}
+
+install_portainer(){
+    docker pull portainer/portainer-ce:latest
+    docker volume create portainer_data
+    mkdir -p 741 /usr/config/portainer
+    echo -n $portainer_passwd > /usr/config/portainer/passwd
+
+    docker run -d \
+    -p $portainer_port:9443 -p 8000:8000 \
+    --name=portainer \
+    --restart=always \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    -v /var/lib/docker/volumes/portainer_data/:/data/ \
+    -v /usr/src/cert:/cert \
+    -v /usr/config/portainer/passwd:/tmp/portainer_password \
+    portainer/portainer-ce --sslcert /cert/fullchain.cer --sslkey /cert/private.key --admin-password-file /tmp/portainer_password
 }
 
 proxy_update(){
@@ -801,6 +804,20 @@ elif [ "$mode" == "UA" ];then
     ssh_update
     green "==================================================="
     yteal " " "Admin info has been successfully Updated."
+    green "==================================================="
+    exit 0
+
+# #Install Portainer
+elif [ "$mode" == "PTER" ];then
+    if [ "$portainer" == "NULL" ];then
+        red "Invalid option.";
+        exit 1
+    fi
+    docker stop portainer
+    docker rm portainer
+    install_portainer
+    green "==================================================="
+    yteal " " "Portainer has been successfully Installed."
     green "==================================================="
     exit 0
 fi
