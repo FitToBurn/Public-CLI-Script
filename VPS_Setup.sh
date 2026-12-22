@@ -789,15 +789,7 @@ elif [ "$mode" == "UPROXY" ];then
     exit 0
 
 # #Update Admin Account
-elif [ "$mode" == "UA" ];then
-    if [ "$ssh" == "NULL" ];then
-        red "Invalid option.";
-        exit 1
-    fi
-    arr=(`echo $ssh | tr ';' ' '`)
-    ssh_port=${arr[0]}
-    admin_username=${arr[1]}
-    admin_passwd=${arr[2]}
+el
     ssh_update
     green "==================================================="
     yteal " " "Admin info has been successfully Updated."
