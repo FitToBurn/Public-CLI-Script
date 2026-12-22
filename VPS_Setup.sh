@@ -261,6 +261,11 @@ EOF
 }
 
 install_portainer(){
+
+    arr=(`echo $portainer | tr ';' ' '`)
+    portainer_port=${arr[0]}
+    portainer_passwd=${arr[1]}
+    
     docker pull portainer/portainer-ce:latest
     docker volume create portainer_data
     mkdir -p 741 /usr/config/portainer
