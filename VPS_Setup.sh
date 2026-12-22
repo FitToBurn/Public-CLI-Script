@@ -302,6 +302,7 @@ EOF
             else
                 suffix=""
             fi
+            
             if [ "$protocol" == "trojan" ]; then
                 cat >> /var/lib/docker/volumes/v2fly_config/config.json << EOF
         {
@@ -309,14 +310,12 @@ EOF
             "port": $port, 
             "protocol": "trojan",
             "settings": {
-                "clients":[{"password": "$password"}],
-                "fallbacks": [{"dest": 80}]
+                "clients":[{"password": "$password"}]
             },
             "streamSettings": {
                 "network": "tcp",
                 "security": "tls",
                 "tlsSettings": {
-                    "alpn": ["http/1.1"],
                     "certificates": [{
                         "certificateFile": "/cert/fullchain.cer",
                         "keyFile": "/cert/private.key"
@@ -334,8 +333,8 @@ EOF
             "protocol": "shadowsocks",
             "settings":{
                 "method": "chacha20-ietf-poly1305",
-                "ota": false, 
-                "password": "$password"
+                "password": "$password",
+                "network": "tcp,udp"
             }
         }$suffix
 EOF
@@ -347,17 +346,23 @@ EOF
             "listen": "0.0.0.0",
             "protocol": "hysteria2",
             "streamSettings": {
-                "network": "hysteria2",
                 "security": "tls",
-                "tlsSettings": {
-                    "alpn": ["h3"],
-                    "certificates": [{
-                        "certificateFile": "/cert/fullchain.cer",
-                        "keyFile": "/cert/private.key"
-                    }]
+                "securitySettings": {
+                    "certificate": [
+                        {
+                            "certificate_file": "/cert/fullchain.cer",
+                            "key_file": "/cert/private.key",
+                            "usage": "ENCIPHERMENT"
+                        }
+                    ]
                 },
-                "hy2Settings": {
-                    "password": "$password"
+                "transport": "hysteria2",
+                "transportSettings": {
+                    "password": "$password",
+                    "use_udp_extension": true,
+                    "congestion": {
+                        "type": "bbr"
+                    }
                 }
             }
         }$suffix
@@ -406,7 +411,6 @@ Defaults    env_keep += "LC_TIME LC_ALL LANGUAGE LINGUAS _XKB_CHARSET XAUTHORITY
 Defaults    secure_path = /sbin:/bin:/usr/sbin:/usr/bin
 root	ALL=(ALL) 	ALL
 ${admin_username} ALL=(ALL) NOPASSWD: ALL
-Defaults:${admin_username} !requiretty
 %wheel	ALL=(ALL)	ALL
 EOF
     chmod 440 /etc/sudoers
