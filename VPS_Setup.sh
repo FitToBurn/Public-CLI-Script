@@ -35,6 +35,8 @@ firewall_settings(){
 }
 
 cert(){
+
+    update_cf_dns || exit 1
     
     real_addr=`ping ${domain} -c 1 | sed '1{s/[^(]*(//;s/).*//;q}'`
     local_addr=`curl ipv4.icanhazip.com`
@@ -84,6 +86,135 @@ cert(){
         red "======================="
         red "Domain resolving error."
         red "======================="
+        return 1
+    fi
+}
+
+update_cf_dns(){
+
+    local api="https://api.cloudflare.com/client/v4"
+    local zone="$domain"
+    local zone_id record_id old_ip ip result count data
+
+    if [ "$ddns" == "NULL" ] || [ -z "$ddns" ]; then
+        return 0
+    fi
+
+    if [ "$domain" == "NULL" ] || [ -z "$domain" ]; then
+        red "Invalid domain."
+        return 1
+    fi
+
+    cf_api(){
+        printf 'Authorization: Bearer %s\n' "$ddns" |
+        curl -fsS --max-time 20 \
+            -H @- \
+            -H "Content-Type: application/json" \
+            "$@"
+    }
+
+    # 获取当前公网IPv4
+    ip=$(curl -4fsS --max-time 10 https://api.ipify.org) || {
+        red "Failed to obtain public IPv4."
+        return 1
+    }
+
+    if [[ ! "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+        red "Invalid IPv4 address."
+        return 1
+    fi
+
+    # 自动获取Zone ID
+    while [[ "$zone" == *.* ]]; do
+
+        result=$(cf_api "$api/zones?name=$zone") || {
+            red "Failed to retrieve Cloudflare Zone."
+            return 1
+        }
+
+        zone_id=$(jq -r '.result[0].id // empty' <<< "$result")
+
+        if [ -n "$zone_id" ]; then
+            break
+        fi
+
+        zone=${zone#*.}
+
+    done
+
+    if [ -z "$zone_id" ]; then
+        red "Cloudflare Zone not found."
+        return 1
+    fi
+
+    # 查询现有DNS记录
+    api="$api/zones/$zone_id/dns_records"
+
+    result=$(cf_api "$api?type=A&name.exact=$domain") || {
+        red "Failed to retrieve DNS records."
+        return 1
+    }
+
+    count=$(jq -er 'select(.success) | .result | length' <<< "$result") || {
+        red "Invalid DNS response."
+        return 1
+    }
+
+    if [ "$count" -gt 1 ]; then
+        red "Multiple A records found."
+        return 1
+    fi
+
+    if [ "$count" -eq 0 ]; then
+
+        # 创建DNS记录
+        data=$(jq -n \
+            --arg domain "$domain" \
+            --arg ip "$ip" \
+            '{
+                type: "A",
+                name: $domain,
+                content: $ip,
+                ttl: 1,
+                proxied: false
+            }')
+
+        result=$(cf_api -X POST "$api" --data "$data") || {
+            red "Failed to create DNS record."
+            return 1
+        }
+
+    else
+
+        # 获取记录ID和原IP
+        record_id=$(jq -r '.result[0].id' <<< "$result")
+        old_ip=$(jq -r '.result[0].content' <<< "$result")
+
+        # IP相同则跳过
+        if [ "$old_ip" == "$ip" ]; then
+            green "DNS record already up to date."
+            return 0
+        fi
+
+        # 更新DNS记录
+        result=$(cf_api -X PATCH "$api/$record_id" \
+            --data "{\"content\":\"$ip\"}") || {
+            red "Failed to update DNS record."
+            return 1
+        }
+
+    fi
+
+    # 检查执行结果
+    if jq -e '.success' <<< "$result" >/dev/null; then
+        green "==============================="
+        green "DNS record updated successfully."
+        yteal " Domain: " "$domain"
+        yteal " IPv4: " "$ip"
+        green "==============================="
+        return 0
+    else
+        red "Failed to update DNS record."
         return 1
     fi
 }
