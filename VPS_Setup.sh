@@ -35,6 +35,9 @@ firewall_settings(){
 }
 
 cert(){
+    
+    apt-get update
+    apt-get install -y curl jq
 
     update_cf_dns || exit 1
     
