@@ -212,6 +212,8 @@ update_cf_dns(){
         yteal " Domain: " "$domain"
         yteal " IPv4: " "$ip"
         green "==============================="
+        yellow "Waiting 15 seconds for DNS propagation..."
+        sleep 15
         return 0
     else
         red "Failed to update DNS record."
