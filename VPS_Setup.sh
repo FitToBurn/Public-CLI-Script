@@ -265,7 +265,10 @@ install_portainer(){
     arr=(`echo $portainer | tr ';' ' '`)
     portainer_port=${arr[0]}
     portainer_passwd=${arr[1]}
-    
+
+    docker rm -f portainer
+    docker volume rm portainer_data
+
     docker pull portainer/portainer-ce:latest
     docker volume create portainer_data
     mkdir -p 741 /usr/config/portainer
@@ -818,8 +821,6 @@ elif [ "$mode" == "PTER" ];then
         red "Invalid option.";
         exit 1
     fi
-    docker stop portainer
-    docker rm portainer
     install_portainer
     green "==================================================="
     yteal " " "Portainer has been successfully Installed."
