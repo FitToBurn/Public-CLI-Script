@@ -760,6 +760,7 @@ elif [ "$mode" == "US" ];then
 elif [ "$mode" == "UPIMAGE" ];then
     docker stop v2fly
     docker rm v2fly
+    docker pull ghcr.io/v2fly/v2ray:latest
     docker run -d \
     --network=host \
     --name=v2fly \
@@ -789,10 +790,14 @@ elif [ "$mode" == "UPROXY" ];then
 
 # #Update Admin Account
 elif [ "$mode" == "UA" ];then
-    if [ "$admin_username" == "NULL" ] || [ "$admin_passwd" == "NULL" ] || [ "$ssh_port" == "NULL" ];then
+    if [ "$ssh" == "NULL" ];then
         red "Invalid option.";
         exit 1
     fi
+    arr=(`echo $ssh | tr ';' ' '`)
+    ssh_port=${arr[0]}
+    admin_username=${arr[1]}
+    admin_passwd=${arr[2]}
     ssh_update
     green "==================================================="
     yteal " " "Admin info has been successfully Updated."
